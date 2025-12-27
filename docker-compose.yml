@@ -1,0 +1,145 @@
+# ============================================
+# Docker Compose pour le TP CRUD PHP/MySQL
+# ============================================
+#
+# Ce fichier définit deux services :
+# 1. web : Application PHP avec Apache
+# 2. db : Base de données MySQL
+#
+# Utilisation :
+#   docker compose up -d    # Démarrer les services
+#   docker compose down     # Arrêter les services
+#   docker compose logs     # Voir les logs
+#
+
+services:
+  # ============================================
+  # SERVICE WEB (Application PHP)
+  # ============================================
+  web:
+    # Construire l'image à partir du Dockerfile
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    # Nom du conteneur
+    container_name: tp-crud-php-web
+
+    # Ports exposés
+    # Format : port_hôte:port_conteneur
+    # Accéder à l'application via http://localhost:8081
+    # Note : Port 8081 utilisé pour éviter le conflit avec d'autres services (8080)
+    ports:
+      - "8081:80"
+
+    # Variables d'environnement
+    # Ces variables sont utilisées par config.php pour la connexion à la DB
+    environment:
+      # Hôte de la base de données (nom du service dans docker-compose)
+      DB_HOST: db
+      # Nom de la base de données
+      DB_NAME: tp_crud_php
+      # Utilisateur MySQL
+      DB_USER: root
+      # Mot de passe MySQL
+      DB_PASS: rootpassword
+
+    # Volumes (optionnel)
+    # Permet de monter des répertoires locaux dans le conteneur
+    # Utile pour le développement (modifications en temps réel)
+    volumes:
+      - ./:/var/www/html
+
+    # Dépendances
+    # Le service web attend que le service db soit démarré
+    depends_on:
+      - db
+
+    # Réseau
+    # Les services dans le même réseau peuvent communiquer entre eux
+    networks:
+      - tp-crud-network
+
+    # Redémarrage automatique
+    restart: unless-stopped
+
+  # ============================================
+  # SERVICE DB (Base de données MySQL)
+  # ============================================
+  db:
+    # Image MySQL officielle
+    image: mysql:8.0
+
+    # Nom du conteneur
+    container_name: tp-crud-php-db
+
+    # Ports exposés (optionnel, pour accéder depuis l'hôte)
+    # Format : port_hôte:port_conteneur
+    # Accéder à MySQL via localhost:3307
+    # Note : Port 3307 utilisé pour éviter le conflit avec MySQL local (3306)
+    ports:
+      - "3307:3306"
+
+    # Variables d'environnement pour MySQL
+    environment:
+      # Mot de passe root MySQL
+      MYSQL_ROOT_PASSWORD: rootpassword
+      # Nom de la base de données à créer automatiquement
+      MYSQL_DATABASE: tp_crud_php
+      # Utilisateur MySQL (optionnel)
+      MYSQL_USER: tp_user
+      # Mot de passe de l'utilisateur (optionnel)
+      MYSQL_PASSWORD: tp_password
+
+    # Volumes pour persister les données
+    # Les données MySQL sont stockées dans un volume nommé
+    # Cela permet de conserver les données même si le conteneur est supprimé
+    volumes:
+      # Volume nommé pour les données MySQL
+      - mysql_data:/var/lib/mysql
+      # Scripts SQL à exécuter au démarrage
+      # Le répertoire /docker-entrypoint-initdb.d/ est automatiquement exécuté
+      # L'ordre d'exécution suit l'ordre alphabétique des noms de fichiers
+      - ./init-mysql.sql:/docker-entrypoint-initdb.d/00-init-mysql.sql:ro
+      - ./database.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+
+    # Réseau
+    networks:
+      - tp-crud-network
+
+    # Redémarrage automatique
+    restart: unless-stopped
+
+    # Options de santé (healthcheck)
+    # Vérifie que MySQL est prêt à accepter des connexions
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mysqladmin",
+          "ping",
+          "-h",
+          "localhost",
+          "-u",
+          "root",
+          "-prootpassword",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+# ============================================
+# VOLUMES
+# ============================================
+volumes:
+  # Volume nommé pour persister les données MySQL
+  mysql_data:
+    driver: local
+
+# ============================================
+# RÉSEAUX
+# ============================================
+networks:
+  # Réseau privé pour la communication entre les services
+  tp-crud-network:
+    driver: bridge
